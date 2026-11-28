@@ -106,6 +106,8 @@ module "kubernetes_infra" {
   required_checks = local.platform_infra_checks
   enforcement     = "active"
   has_wiki        = true # enabled on GitHub: kept until its content is checked
+  # ArgoCD deploys main: a PR merges only once tested against the current main.
+  require_up_to_date_branch = true
 }
 
 # Existing repository, imported (README section 6): the name keeps its capital letter.

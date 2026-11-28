@@ -162,7 +162,7 @@ Applied to every repository by the Terraform module (section 6).
 | Require a pull request | on, **0 required approvals** | I work alone and GitHub does not let an author approve their own PR; 1 approval would block every merge |
 | Dismiss stale approvals, require conversation resolution | on | |
 | Allowed merge methods | `squash` | |
-| Required status checks | per repository (variable), strict (branch up to date) | |
+| Required status checks | per repository (variable); strict (branch up to date) only where `require_up_to_date_branch = true`, platform-infra | ArgoCD deploys its `main`; elsewhere the checks on `main` after each squash merge catch a bad combination, and strict plus slow self-hosted runners kept PRs blocked |
 | Bypass list | empty | emergencies: set `enforcement = "disabled"` through Terraform, in a PR |
 
 **Ruleset `release-tags`** (target: tag, `refs/tags/v*`)

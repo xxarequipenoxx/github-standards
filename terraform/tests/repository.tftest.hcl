@@ -142,8 +142,8 @@ run "required_checks_rendered_into_the_ruleset" {
   }
 
   assert {
-    condition     = github_repository_ruleset.main.rules[0].required_status_checks[0].strict_required_status_checks_policy
-    error_message = "required checks must be strict (branch up to date)"
+    condition     = !github_repository_ruleset.main.rules[0].required_status_checks[0].strict_required_status_checks_policy
+    error_message = "required checks are not strict by default (no up-to-date branch requirement)"
   }
 
   assert {
@@ -257,4 +257,23 @@ run "rejects_from_template_without_owner" {
   }
 
   expect_failures = [github_repository.this]
+}
+
+run "up_to_date_branch_when_requested" {
+  command = plan
+
+  module {
+    source = "./modules/repository"
+  }
+
+  variables {
+    enforcement               = "active"
+    required_checks           = ["commits / conventional commits"]
+    require_up_to_date_branch = true
+  }
+
+  assert {
+    condition     = github_repository_ruleset.main.rules[0].required_status_checks[0].strict_required_status_checks_policy
+    error_message = "require_up_to_date_branch must make the required checks strict"
+  }
 }

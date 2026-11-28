@@ -60,6 +60,12 @@ variable "required_checks" {
   }
 }
 
+variable "require_up_to_date_branch" {
+  description = "Strict required checks: a PR must be up to date with main before it merges. Only where main deploys itself (GitOps); elsewhere the checks on main after each squash merge catch a bad combination, and slow self-hosted runners plus a moving main kept PRs blocked."
+  type        = bool
+  default     = false
+}
+
 variable "enforcement" {
   description = "Enforcement of both rulesets: disabled (default, adoption order and emergency switch) or active. evaluate is organization-only"
   type        = string
