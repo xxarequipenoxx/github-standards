@@ -99,7 +99,7 @@ resource "github_repository_ruleset" "main" {
     dynamic "required_status_checks" {
       for_each = length(var.required_checks) > 0 ? [1] : []
       content {
-        strict_required_status_checks_policy = true
+        strict_required_status_checks_policy = var.require_up_to_date_branch
 
         dynamic "required_check" {
           for_each = toset(var.required_checks)
