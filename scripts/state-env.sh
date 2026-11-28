@@ -39,7 +39,8 @@ _gse_main() {
     return 0
   fi
   for name in TFSTATE_BUCKET TFSTATE_S3_REGION TFSTATE_S3_ENDPOINT; do
-    value="$(GITHUB_TOKEN='' gh variable get "${name}" -R xxarequipenoxx/platform-infra 2>/dev/null)" ||
+    # gh api, not `gh variable get` (absent from older gh releases); the CLI login, not GITHUB_TOKEN.
+    value="$(GITHUB_TOKEN='' gh api "repos/xxarequipenoxx/platform-infra/actions/variables/${name}" --jq .value 2>/dev/null)" ||
       { echo "error: cannot read ${name} from platform-infra (gh auth status)" >&2; return 1; }
     export "${name}=${value}"
   done
