@@ -68,21 +68,27 @@ locals {
     # template checks, read from their first pull request; the apply creates both rulesets
     # (no ruleset ids to import).
     "wsl-setup" = {
-      description = "Bootstrap scripts for Ubuntu on WSL2 with AI agent tooling"
-      visibility  = "public"
-      enforcement = "active"
-      has_wiki    = true # enabled today: keep it until its content is checked
+      description     = "Bootstrap scripts for Ubuntu on WSL2 with AI agent tooling"
+      visibility      = "public"
+      enforcement     = "active"
+      has_wiki        = true # enabled today: keep it until its content is checked
+      main_ruleset_id = 25435350
+      tags_ruleset_id = 25435352
     }
     "devspaces-pub" = {
-      description = "Public devfile for OpenShift Dev Spaces workspaces"
-      visibility  = "public"
-      enforcement = "active"
-      has_wiki    = true # enabled today: keep it until its content is checked
+      description     = "Public devfile for OpenShift Dev Spaces workspaces"
+      visibility      = "public"
+      enforcement     = "active"
+      has_wiki        = true # enabled today: keep it until its content is checked
+      main_ruleset_id = 25435360
+      tags_ruleset_id = 25435363
     }
     "ejmc" = {
-      description = "EJMC - Club Shidokan Karate Do  CHAMBERY"
-      visibility  = "private"
-      enforcement = "active"
+      description     = "EJMC - Club Shidokan Karate Do  CHAMBERY"
+      visibility      = "private"
+      enforcement     = "active"
+      main_ruleset_id = 25435367
+      tags_ruleset_id = 25435369
     }
     "crypto-intelligence-platform" = {
       description     = "Personal multi-exchange crypto portfolio, risk and controlled spot trading platform"
