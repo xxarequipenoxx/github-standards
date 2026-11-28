@@ -14,7 +14,8 @@ plan is reviewed before anything is applied (README, milestone S3).
 
 ```text
 terraform/
-├── backend.tf                 # S3 backend skeleton: bucket, key, region, endpoint come from backend.hcl
+├── backend.tf                 # S3 backend on the platform's Hetzner state bucket; bucket, region, endpoint at init
+├── imports.tf                 # import blocks for what the six module repositories already have on GitHub
 ├── providers.tf               # OpenTofu ~> 1.12, integrations/github ~> 6.13.0, owner from a variable
 ├── variables.tf               # github_owner
 ├── repositories.tf            # one module call per repository, the required check names
@@ -43,45 +44,39 @@ the rulesets, and they do not enforce anything.
 
 ---
 
-## 2. One-time setup: the state bucket
+## 2. The state: the platform's Hetzner bucket
 
 State is sensitive (it mirrors every repository setting and the numeric ids) and is never
-committed. It lives in a versioned OVH Object Storage bucket reached through the S3 API,
-locked with `use_lockfile = true` (a lock object next to the state, no DynamoDB).
+committed. Since 2026-11-28 it lives in the Hetzner Object Storage state bucket of
+platform-infra (its ADR 0015 and `docs/runbooks/state-backend.md`), under the key
+`github-standards/repositories.tfstate`, encrypted on the client side with the same passphrase
+as every platform state. The first state, on an OVH bucket, was lost; `imports.tf` rebuilds it
+from GitHub (section 4).
 
-Create the bucket once by hand, in the OVH control panel or with the `aws` CLI aimed at the
-OVH endpoint:
+Nothing to create: the bucket, its versioning and its S3 keys exist. `scripts/state-env.sh`
+prepares the shell, values never printed:
+
+- `TFSTATE_BUCKET`, `TFSTATE_S3_REGION`, `TFSTATE_S3_ENDPOINT` from the repository variables of
+  platform-infra (not secrets);
+- `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, the bucket's keys, typed at the prompt;
+- `TF_ENCRYPTION` from platform-infra's `scripts/tofu-encryption.sh` and the passphrase file
+  `~/.config/platform-infra/tofu-state-passphrase`;
+- `GITHUB_TOKEN` from `~/.config/github-standards/token` (section 3), set last.
 
 ```bash
-export AWS_ACCESS_KEY_ID='<S3 access key of a user restricted to this bucket>'
-export AWS_SECRET_ACCESS_KEY='<its secret>'
-aws --endpoint-url https://s3.<region>.io.cloud.ovh.net --region <region> \
-  s3api create-bucket --bucket <state-bucket>
-aws --endpoint-url https://s3.<region>.io.cloud.ovh.net --region <region> \
-  s3api put-bucket-versioning --bucket <state-bucket> \
-  --versioning-configuration Status=Enabled
+source scripts/state-env.sh
+cd terraform
+tofu init -reconfigure \
+  -backend-config="bucket=${TFSTATE_BUCKET}" \
+  -backend-config="region=${TFSTATE_S3_REGION}" \
+  -backend-config="endpoints={s3=\"${TFSTATE_S3_ENDPOINT}\"}"
 ```
 
-The OVH S3 endpoint has the form `https://s3.<region>.io.cloud.ovh.net` where `<region>` is
-the lowercase region code of the bucket (for example `gra`, `sbg`, `rbx`, `de`, `uk`); the
-S3 region name is the same code. Use a dedicated S3 user whose policy is limited to this
-bucket, as the OVH design of platform-infra (formerly kubernetes-infra) planned for its own
-state. Versioning is what lets you recover a previous state after a bad apply.
-
-Then write `terraform/backend.hcl` (gitignored, never committed):
-
-```hcl
-bucket = "<state-bucket>"
-key    = "github-standards/repositories.tfstate"
-region = "<region>"
-endpoints = {
-  s3 = "https://s3.<region>.io.cloud.ovh.net"
-}
-```
-
-`backend.tf` already carries `use_lockfile = true` and the `skip_*` flags an S3-compatible
-endpoint needs (no IAM, no STS, no AWS checksum extensions). If the endpoint refuses
-virtual-hosted bucket URLs, add `use_path_style = true` to `backend.hcl`.
+`backend.tf` carries the key and the `skip_*` flags an S3-compatible endpoint needs (no IAM,
+no STS, no AWS checksum extensions). There is no state lock: `use_lockfile` needs conditional
+writes, which Hetzner does not support on a versioned bucket. Plans and applies run by hand,
+one at a time, never from two shells at once. Clear the shell afterwards with
+`source scripts/state-env.sh --clear`.
 
 ---
 
@@ -127,49 +122,25 @@ Two traps:
 
 ---
 
-## 4. First run: init and import the existing repositories
+## 4. First run: import what already exists
 
-All six repositories already exist on GitHub. **Import them before the first apply**:
-without the imports the plan tries to create six repositories with the same names, the API
-refuses (`name already exists on this account`) and the apply fails half-way. Every import
-is a read: nothing changes on GitHub.
+Every repository, its two rulesets and its security settings already exist on GitHub. A create
+of them fails (`name already exists on this account`) or duplicates a ruleset, so the first
+plan imports them:
 
-```bash
-cd terraform
-( export GITHUB_TOKEN="$(cat ~/.config/github-standards/token)"
-  export AWS_ACCESS_KEY_ID='<state bucket key>' AWS_SECRET_ACCESS_KEY='<its secret>'
+- `imports.tf`: the six module calls of `repositories.tf`, with the ruleset ids listed on
+  2026-11-28;
+- `projects.tf`: the entries of `local.projects`, with their ruleset ids.
 
-  tofu init -backend-config=backend.hcl
-
-  # Repositories (mandatory: the resource is guarded by prevent_destroy and would be created otherwise).
-  tofu import module.github_standards.github_repository.this github-standards
-  tofu import module.repo_template.github_repository.this repo-template
-  tofu import module.web_kit.github_repository.this web-kit
-  tofu import module.kubernetes_infra.github_repository.this platform-infra
-  tofu import module.onibat.github_repository.this Onibat
-  tofu import module.ai_agentic_setup.github_repository.this ai-agentic-setup
-
-  # Settings that already exist on every repository (their create is an idempotent PUT, so
-  # importing is optional; it makes the first plan show the real diff instead of a create).
-  for m in github_standards:github-standards repo_template:repo-template web_kit:web-kit \
-           kubernetes_infra:platform-infra onibat:Onibat \
-           ai_agentic_setup:ai-agentic-setup; do
-    tofu import "module.${m%%:*}.github_repository_vulnerability_alerts.this" "${m##*:}"
-    tofu import "module.${m%%:*}.github_repository_dependabot_security_updates.this" "${m##*:}"
-    tofu import "module.${m%%:*}.github_actions_repository_access_level.this[0]" "${m##*:}"
-  done
-)
-```
-
-Checked on 2026-09-22 for the first five and on 2026-09-28 for ai-agentic-setup (read-only
-API calls): none of the six repositories has a ruleset or a deployment environment, so there is nothing else to import; the two rulesets of each
-repository are created by the first apply. Should a ruleset appear before then (created in
-the UI), import it instead of letting the plan create a duplicate:
+An import is a read: nothing changes on GitHub. An import of a resource already in state is a
+no-op, so the blocks stay. A new ruleset created in the UI is imported the same way: its id
+from `gh api repos/<owner>/<repository>/rulesets --jq '.[] | "\(.id) \(.name)"'`, then a line
+in `imports.tf` or the `*_ruleset_id` of the project entry.
 
 ```bash
-gh api repos/<owner>/<repository>/rulesets --jq '.[] | "\(.id) \(.name)"'
-tofu import module.<name>.github_repository_ruleset.main "<repository>:<id>"
-tofu import module.<name>.github_repository_ruleset.release_tags "<repository>:<id>"
+source scripts/state-env.sh && cd terraform   # then tofu init as in section 2
+tofu plan -out=repositories.tfplan            # imports, then the real diff (section 5)
+tofu apply repositories.tfplan
 ```
 
 Classic branch protections are a different API and are **not** managed here.
@@ -208,11 +179,9 @@ real apply still needs the backend (section 2) and the restricted token (section
 ## 5. Plan review
 
 ```bash
-cd terraform
-( export GITHUB_TOKEN=...; export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
-  tofu plan -out=repositories.tfplan
-  tofu show repositories.tfplan
-)
+source scripts/state-env.sh && cd terraform   # tofu init as in section 2, once per shell
+tofu plan -out=repositories.tfplan
+tofu show repositories.tfplan
 ```
 
 What to look for, in this order:

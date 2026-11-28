@@ -44,6 +44,9 @@ trap cleanup EXIT
 # Configuration only: no provider cache, no state, no backend settings of a previous run.
 cp -r "${root}/terraform/." "${work}/"
 rm -rf "${work}/.terraform" "${work}/.terraform.lock.hcl" "${work}/backend.hcl" "${work}"/*.tfstate* "${work}"/*.tfplan
+# imports.tf (the first apply on the Hetzner state) is replaced by the live imports below, read
+# from GitHub now; both together would import the same addresses twice.
+rm -f "${work}/imports.tf"
 
 # An override file replaces the s3 backend of backend.tf with a local one in the copy.
 cat > "${work}/zz_dry_run_override.tf" << 'HCL'
