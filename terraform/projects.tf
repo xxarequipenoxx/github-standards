@@ -96,6 +96,16 @@ locals {
       enforcement     = "active"
       main_ruleset_id = 28297756
       tags_ruleset_id = 28297758
+      required_checks = [
+        "commits / conventional commits",
+        "security / gitleaks",
+        "security / zizmor",
+        "python / lint and types",
+        "python / tests (postgresql 18)",
+        "python / dependency audit",
+        "bandit",
+        "container",
+      ]
     }
     # new-repo.sh inserts entries above this line, keep it last
   }
